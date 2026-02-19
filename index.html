@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>Advanced Goal Tracker Pro</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: Arial;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .card {
+            background: white;
+            width: 95%;
+            max-width: 650px;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin: 10px;
+        }
+
+        h2 {
+            text-align: center;
+        }
+
+        input,
+        button {
+            padding: 10px;
+            margin: 5px 0;
+            width: 100%;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            cursor: pointer;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 8px 0;
+        }
+
+        .progress-bar {
+            height: 10px;
+            background: #ddd;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .progress {
+            height: 100%;
+            width: 0%;
+            background: green;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .logout {
+            background: red;
+        }
+
+        canvas {
+            margin-top: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="card" id="auth">
+        <h2>Login / Register</h2>
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="register()">Register</button>
+        <button onclick="login()">Login</button>
+    </div>
+
+    <div class="card hidden" id="app">
+        <h2>🎯 Goal Tracker Pro Dashboard</h2>
+
+        <input type="date" id="datePicker">
+        <input type="text" id="goalInput" placeholder="Enter goal">
+        <button onclick="addGoal()">Add Goal</button>
+
+        <ul id="goalList"></ul>
+
+        <div class="progress-bar">
+            <div class="progress" id="progressBar"></div>
+        </div>
+
+        <button class="logout" onclick="logout()">Logout</button>
+
+        <h3>📊 Weekly Analytics</h3>
+        <canvas id="barChart"></canvas>
+
+        <h3>📈 Daily Progress Trend</h3>
+        <canvas id="lineChart"></canvas>
+
+    </div>
+
+    <script>
+        let currentUser = null;
+        let barChart, lineChart;
+
+        function register() {
+            if (!username.value || !password.value) return alert("Fill fields");
+            localStorage.setItem("user_" + username.value, password.value);
+            alert("Registered!");
+        }
+
+        function login() {
+            if (localStorage.getItem("user_" + username.value) === password.value) {
+                currentUser = username.value;
+                localStorage.setItem("currentUser", currentUser);
+                showApp();
+            } else alert("Invalid login");
+        }
+
+        function logout() {
+            localStorage.removeItem("currentUser");
+            location.reload();
+        }
+
+        function showApp() {
+            auth.classList.add("hidden");
+            app.classList.remove("hidden");
+            datePicker.valueAsDate = new Date();
+            loadGoals();
+        }
+
+        function getKey() {
+            return "goals_" + currentUser + "_" + datePicker.value;
+        }
+
+        function addGoal() {
+            let goals = JSON.parse(localStorage.getItem(getKey())) || [];
+            if (!goalInput.value) return;
+            goals.push({ text: goalInput.value, done: false });
+            localStorage.setItem(getKey(), JSON.stringify(goals));
+            goalInput.value = "";
+            loadGoals();
+        }
+
+        function toggle(i) {
+            let goals = JSON.parse(localStorage.getItem(getKey()));
+            goals[i].done = !goals[i].done;
+            localStorage.setItem(getKey(), JSON.stringify(goals));
+            loadGoals();
+        }
+
+        function del(i) {
+            let goals = JSON.parse(localStorage.getItem(getKey()));
+            goals.splice(i, 1);
+            localStorage.setItem(getKey(), JSON.stringify(goals));
+            loadGoals();
+        }
+
+        function loadGoals() {
+            let list = goalList;
+            list.innerHTML = "";
+            let goals = JSON.parse(localStorage.getItem(getKey())) || [];
+            let done = 0;
+
+            goals.forEach((g, i) => {
+                let li = document.createElement("li");
+                let left = document.createElement("div");
+                let cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.checked = g.done;
+                cb.onclick = () => toggle(i);
+
+                let span = document.createElement("span");
+                span.innerText = " " + g.text;
+                if (g.done) { span.style.textDecoration = "line-through"; done++; }
+
+                left.appendChild(cb);
+                left.appendChild(span);
+
+                let btn = document.createElement("button");
+                btn.innerText = "X";
+                btn.style.background = "red";
+                btn.onclick = () => del(i);
+
+                li.appendChild(left);
+                li.appendChild(btn);
+                list.appendChild(li);
+            });
+
+            let percent = goals.length ? Math.round(done / goals.length * 100) : 0;
+            progressBar.style.width = percent + "%";
+
+            updateCharts();
+        }
+
+        function updateCharts() {
+            let labels = [], data = [];
+            for (let i = 6; i >= 0; i--) {
+                let d = new Date();
+                d.setDate(d.getDate() - i);
+                let key = "goals_" + currentUser + "_" + d.toISOString().split("T")[0];
+                let goals = JSON.parse(localStorage.getItem(key)) || [];
+                let done = goals.filter(g => g.done).length;
+                let total = goals.length;
+                labels.push(d.toISOString().split("T")[0]);
+                data.push(total ? Math.round(done / total * 100) : 0);
+            }
+
+            if (barChart) barChart.destroy();
+            barChart = new Chart(barChart = document.getElementById("barChart"), {
+                type: "bar",
+                data: {
+                    labels: labels, datasets: [{
+                        label: "Completion %",
+                        data: data
+                    }]
+                }
+            });
+
+            if (lineChart) lineChart.destroy();
+            lineChart = new Chart(lineChart = document.getElementById("lineChart"), {
+                type: "line",
+                data: {
+                    labels: labels, datasets: [{
+                        label: "Daily Progress %",
+                        data: data,
+                        fill: false,
+                        tension: 0.3
+                    }]
+                }
+            });
+        }
+
+        datePicker.addEventListener("change", loadGoals);
+
+        window.onload = () => {
+            let saved = localStorage.getItem("currentUser");
+            if (saved) { currentUser = saved; showApp(); }
+        }
+    </script>
+
+</body>
+
+</html>
